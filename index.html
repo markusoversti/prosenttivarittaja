@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tarkka Symmetrinen Ruudukon Animaatio</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 50px;
+            background-color: #f0f8ff;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        input {
+            padding: 8px;
+            margin: 0 10px;
+            width: 80px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 10px 20px;
+            background-color: #28a745;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 16px;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: #218838;
+        }
+
+        #grid-container {
+            position: relative;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(10, 40px);
+            grid-template-rows: repeat(10, 40px);
+            gap: 2px;
+            background-color: #ccc;
+            border: 4px solid #333;
+            padding: 2px;
+            border-radius: 4px;
+        }
+
+        .cell {
+            background-color: white;
+            width: 100%;
+            height: 100%;
+            opacity: 1;
+            transform: scale(1);
+            transition: all 0.3s ease-out;
+        }
+
+        /* Symmetristen parien väri (Sininen) */
+        .colored {
+            background-color: #007BFF;
+            box-shadow: 0 0 8px rgba(0, 123, 255, 0.6);
+            transform: scale(0.95);
+        }
+
+        /* Parittoman ylijäämäruudun väri (Violetti) */
+        .colored-odd {
+            background-color: #8A2BE2; 
+            box-shadow: 0 0 10px rgba(138, 43, 226, 0.8);
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <label for="percentInput">Montako prosenttia väritetään?</label>
+        <input type="number" id="percentInput" min="0" max="100" value="31" placeholder="0-100">
+        <span>%</span>
+        <button id="animateBtn">Väritä ja animoi</button>
+    </div>
+
+    <div id="grid-container">
+        <div id="grid"></div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const grid = document.getElementById('grid');
+            const percentInput = document.getElementById('percentInput');
+            const animateBtn = document.getElementById('animateBtn');
+            const rows = 10;
+            const cols = 10;
+            const cells = [];
+
+            // 1. Luodaan tyhjä ruudukko
+            for (let r = 0; r < rows; r++) {
+                cells[r] = [];
+                for (let c = 0; c < cols; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    grid.appendChild(cell);
+                    cells[r][c] = cell;
+                }
+            }
+
+            animateBtn.addEventListener('click', () => {
+                let percent = parseInt(percentInput.value);
+                if (isNaN(percent)) percent = 0;
+                percent = Math.max(0, Math.min(100, percent));
+
+                // Nollataan aiemmat väritykset
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        cells[r][c].classList.remove('colored', 'colored-odd');
+                    }
+                }
+
+                const pairsToColor = Math.floor(percent / 2);
+                const hasOddCell = percent % 2 !== 0;
+
+                // Tehdään lista vasemman puolen koordinaateista
+                let leftSideCoords = [];
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols / 2; c++) {
+                        leftSideCoords.push({r, c});
+                    }
+                }
+
+                // Sekoitetaan vasen puoli
+                for (let i = leftSideCoords.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [leftSideCoords[i], leftSideCoords[j]] = [leftSideCoords[j], leftSideCoords[i]];
+                }
+
+                const selectedPairs = leftSideCoords.slice(0, pairsToColor);
+                
+                // Pidetään kirjaa varatuista ruuduista paritonta varten
+                const isColored = Array(rows).fill(false).map(() => Array(cols).fill(false));
+                const animationQueue = [];
+
+                // Lisätään parit animaatiojonoon
+                selectedPairs.forEach(coord => {
+                    const mirrorCol = 9 - coord.c;
+                    isColored[coord.r][coord.c] = true;
+                    isColored[coord.r][mirrorCol] = true;
+                    animationQueue.push({
+                        type: 'pair',
+                        cells: [{r: coord.r, c: coord.c}, {r: coord.r, c: mirrorCol}]
+                    });
+                });
+
+                // Käsitellään mahdollinen pariton ruutu
+                if (hasOddCell) {
+                    const emptyCells = [];
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < cols; c++) {
+                            if (!isColored[r][c]) {
+                                emptyCells.push({r, c});
+                            }
+                        }
+                    }
+                    
+                    // Valitaan yksi satunnainen tyhjä ruutu
+                    const randomEmpty = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                    animationQueue.push({
+                        type: 'odd',
+                        cells: [randomEmpty]
+                    });
+                }
+
+                // 3. Suoritetaan animaatiojonon toiminnot
+                const totalAnimationTime = 1500; 
+                const delay = animationQueue.length > 0 ? totalAnimationTime / animationQueue.length : 0;
+
+                animationQueue.forEach((step, index) => {
+                    setTimeout(() => {
+                        step.cells.forEach(coord => {
+                            if (step.type === 'pair') {
+                                cells[coord.r][coord.c].classList.add('colored');
+                            } else {
+                                cells[coord.r][coord.c].classList.add('colored-odd');
+                            }
+                        });
+                    }, index * delay);
+                });
+            });
+        });
+    </script>
+</body>
+</html>
