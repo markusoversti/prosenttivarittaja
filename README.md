@@ -1,0 +1,2 @@
+# prosenttivarittaja
+Värittää ruudukosta prosenttiosuuden
